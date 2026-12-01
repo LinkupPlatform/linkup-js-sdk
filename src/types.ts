@@ -82,6 +82,7 @@ export type TextSearchResult = {
   url: string;
   content: string;
   favicon: string;
+  publishedAt?: string;
 };
 
 export type ImageSearchResult = {
@@ -100,6 +101,7 @@ export type Source = {
   url: string;
   snippet: string;
   favicon: string;
+  publishedAt?: string;
 };
 
 export type LinkupApiError = {
