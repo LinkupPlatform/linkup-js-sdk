@@ -62,6 +62,7 @@ You can also refine search requests with:
 - `includeDomains` and `excludeDomains` domain filters (`includeDomains` accepts up to 100 entries)
 - `fromDate` and `toDate` ISO date filters
 - `maxResults` to cap the number of returned results
+- `maxTokensPerSnippet` to set a best-effort upper bound on the approximate number of tokens per snippet
 - `includeInlineCitations` for `sourcedAnswer` output
 - `includeSources` for `structured` output responses
 

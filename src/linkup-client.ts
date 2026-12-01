@@ -158,6 +158,7 @@ export class LinkupClient {
       fromDate,
       toDate,
       maxResults,
+      maxTokensPerSnippet,
     } = params;
 
     const result: SanitizedParams = {
@@ -170,6 +171,7 @@ export class LinkupClient {
       ...(fromDate !== undefined && { fromDate: this.serializeDate(fromDate) }),
       ...(toDate !== undefined && { toDate: this.serializeDate(toDate) }),
       ...(maxResults !== undefined && { maxResults }),
+      ...(maxTokensPerSnippet !== undefined && { maxTokensPerSnippet }),
     };
 
     if ('includeInlineCitations' in params && params.includeInlineCitations !== undefined) {

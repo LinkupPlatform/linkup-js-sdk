@@ -111,6 +111,7 @@ describe('LinkupClient', () => {
         includeImages: true,
         includeInlineCitations: true,
         maxResults: 10,
+        maxTokensPerSnippet: 128,
         outputType: 'sourcedAnswer',
         query: 'foo',
         toDate,
@@ -125,6 +126,7 @@ describe('LinkupClient', () => {
         includeImages: true,
         includeInlineCitations: true,
         maxResults: 10,
+        maxTokensPerSnippet: 128,
         outputType: 'sourcedAnswer',
         q: 'foo',
         toDate: '2025-01-02',
@@ -749,6 +751,7 @@ describe('LinkupClient', () => {
         {
           input: {
             depth: 'deep',
+            maxTokensPerSnippet: 128,
             outputType: 'sourcedAnswer',
             query: 'foo',
           },
@@ -770,6 +773,7 @@ describe('LinkupClient', () => {
         {
           input: {
             depth: 'deep',
+            maxTokensPerSnippet: 128,
             outputType: 'sourcedAnswer',
             q: 'foo',
           },

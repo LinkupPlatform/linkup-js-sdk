@@ -47,6 +47,7 @@ export type SearchParams = BaseSearchRequestParams & {
   includeImages?: boolean;
   depth: SearchDepth;
   maxResults?: number;
+  maxTokensPerSnippet?: number;
 } & (
     | {
         outputType: 'searchResults';
@@ -177,6 +178,7 @@ export type SearchTaskInput = BaseTaskInput & {
   includeInlineCitations: boolean;
   includeSources: boolean;
   maxResults?: number;
+  maxTokensPerSnippet?: number;
   depth: SearchDepth;
 } & (
     | {
