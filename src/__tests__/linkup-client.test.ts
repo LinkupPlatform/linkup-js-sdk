@@ -111,6 +111,7 @@ describe('LinkupClient', () => {
         includeImages: true,
         includeInlineCitations: true,
         maxResults: 10,
+        maxTokensPerSnippet: 128,
         outputType: 'sourcedAnswer',
         query: 'foo',
         toDate,
@@ -125,6 +126,7 @@ describe('LinkupClient', () => {
         includeImages: true,
         includeInlineCitations: true,
         maxResults: 10,
+        maxTokensPerSnippet: 128,
         outputType: 'sourcedAnswer',
         q: 'foo',
         toDate: '2025-01-02',
@@ -251,6 +253,7 @@ describe('LinkupClient', () => {
             {
               favicon: 'http://foo.bar/favicon.ico',
               name: 'foo',
+              publishedAt: '2024-07-30',
               snippet: 'foo bar baz',
               url: 'http://foo.bar/baz',
             },
@@ -281,10 +284,12 @@ describe('LinkupClient', () => {
       expect((result.sources.at(0) as Source)?.url).toEqual('http://foo.bar/baz');
       expect((result.sources.at(0) as Source)?.snippet).toEqual('foo bar baz');
       expect((result.sources.at(0) as Source)?.favicon).toEqual('http://foo.bar/favicon.ico');
+      expect((result.sources.at(0) as Source)?.publishedAt).toEqual('2024-07-30');
       expect((result.sources.at(1) as Source)?.name).toEqual('bar');
       expect((result.sources.at(1) as Source)?.url).toEqual('http://bar.baz/qux');
       expect((result.sources.at(1) as Source)?.snippet).toEqual('bar baz qux');
       expect((result.sources.at(1) as Source)?.favicon).toEqual('http://bar.baz/favicon.ico');
+      expect((result.sources.at(1) as Source)?.publishedAt).toBeUndefined();
       expect((result.sources.at(2) as Source)?.name).toEqual('baz');
       expect((result.sources.at(2) as Source)?.url).toEqual('http://baz.qux/foo');
       expect((result.sources.at(2) as Source)?.snippet).toEqual('');
@@ -333,6 +338,7 @@ describe('LinkupClient', () => {
               content: 'Lorem ipsum dolor sit amet',
               favicon: 'http://foo.bar/favicon.ico',
               name: 'foo',
+              publishedAt: '2024-07-30',
               type: 'text',
               url: 'http://foo.bar/baz',
             },
@@ -355,6 +361,7 @@ describe('LinkupClient', () => {
             content: 'Lorem ipsum dolor sit amet',
             favicon: 'http://foo.bar/favicon.ico',
             name: 'foo',
+            publishedAt: '2024-07-30',
             type: 'text',
             url: 'http://foo.bar/baz',
           },
@@ -744,6 +751,7 @@ describe('LinkupClient', () => {
         {
           input: {
             depth: 'deep',
+            maxTokensPerSnippet: 128,
             outputType: 'sourcedAnswer',
             query: 'foo',
           },
@@ -765,6 +773,7 @@ describe('LinkupClient', () => {
         {
           input: {
             depth: 'deep',
+            maxTokensPerSnippet: 128,
             outputType: 'sourcedAnswer',
             q: 'foo',
           },

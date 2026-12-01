@@ -47,6 +47,7 @@ export type SearchParams = BaseSearchRequestParams & {
   includeImages?: boolean;
   depth: SearchDepth;
   maxResults?: number;
+  maxTokensPerSnippet?: number;
 } & (
     | {
         outputType: 'searchResults';
@@ -82,6 +83,7 @@ export type TextSearchResult = {
   url: string;
   content: string;
   favicon: string;
+  publishedAt?: string;
 };
 
 export type ImageSearchResult = {
@@ -100,6 +102,7 @@ export type Source = {
   url: string;
   snippet: string;
   favicon: string;
+  publishedAt?: string;
 };
 
 export type LinkupApiError = {
@@ -175,6 +178,7 @@ export type SearchTaskInput = BaseTaskInput & {
   includeInlineCitations: boolean;
   includeSources: boolean;
   maxResults?: number;
+  maxTokensPerSnippet?: number;
   depth: SearchDepth;
 } & (
     | {
