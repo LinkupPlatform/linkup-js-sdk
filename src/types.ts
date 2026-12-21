@@ -11,9 +11,21 @@ export type TaskType = 'search' | 'fetch' | 'research';
 export type SortDirection = 'asc' | 'desc';
 export type TaskSortBy = 'createdAt' | 'updatedAt';
 
-export type ApiKeyConfig = { apiKey: string; baseUrl?: string };
+export type RequestOptions = {
+  headers?: Record<string, string>;
+};
 
-export type X402Config = { signer: X402Signer; baseUrl?: string };
+export type ApiKeyConfig = {
+  apiKey: string;
+  baseUrl?: string;
+  headers?: Record<string, string>;
+};
+
+export type X402Config = {
+  signer: X402Signer;
+  baseUrl?: string;
+  headers?: Record<string, string>;
+};
 
 export type ApiConfig = ApiKeyConfig | X402Config;
 

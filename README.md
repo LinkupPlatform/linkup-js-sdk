@@ -252,3 +252,25 @@ const response = await client.search({
   outputType: 'sourcedAnswer',
 });
 ```
+
+### 🧾 Custom Headers
+
+You can attach arbitrary HTTP headers at the client level (sent with every request) or per request:
+
+```typescript
+import { LinkupClient } from 'linkup-sdk';
+
+const client = new LinkupClient({
+  apiKey: '<YOUR API KEY>',
+  headers: { 'X-Custom-Header': 'value' },
+});
+
+const response = await client.search(
+  {
+    query: 'Latest Linkup updates',
+    depth: 'standard',
+    outputType: 'searchResults',
+  },
+  { headers: { 'X-Request-Id': 'req-123' } },
+);
+```
