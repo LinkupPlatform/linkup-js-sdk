@@ -1392,4 +1392,148 @@ describe('LinkupClient', () => {
       expect(decodePaymentRequiredHeader).not.toHaveBeenCalled();
     });
   });
+
+  describe('custom headers', () => {
+    const mockSigner: X402Signer = {
+      createPaymentPayload: jest.fn(),
+    };
+
+    beforeEach(() => {
+      maxios.create = jest.fn(() => mockAxiosInstance);
+    });
+
+    it('should merge client-level headers in API key mode', () => {
+      new LinkupClient({
+        apiKey: '1234',
+        headers: {
+          'user-agent': 'Custom-Agent/1.0',
+          'X-Custom-Header': 'value',
+        },
+      });
+
+      expect(maxios.create).toHaveBeenCalledWith({
+        baseURL: 'https://api.linkup.so/v1',
+        headers: {
+          Authorization: 'Bearer 1234',
+          'user-agent': 'Custom-Agent/1.0',
+          'X-Custom-Header': 'value',
+        },
+      });
+    });
+
+    it('should merge client-level headers in x402 mode', () => {
+      new LinkupClient({
+        headers: {
+          'X-Custom-Header': 'value',
+        },
+        signer: mockSigner,
+      });
+
+      expect(maxios.create).toHaveBeenCalledWith({
+        baseURL: 'https://api.linkup.so/v1',
+        headers: {
+          'User-Agent': expect.stringContaining('Linkup-JS-SDK/'),
+          'X-Custom-Header': 'value',
+        },
+      });
+    });
+
+    it('should forward per-request headers on POST methods', async () => {
+      const headers = { 'X-Custom-Header': 'request-value' };
+      const taskResponse = {
+        createdAt: '2026-01-01T00:00:00.000Z',
+        error: null,
+        id: 'task-1',
+        input: { outputType: 'sourcedAnswer', q: 'foo' },
+        output: null,
+        status: 'pending',
+        type: 'research',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { results: [] } } as AxiosResponse);
+      await underTest.search(
+        { depth: 'fast', outputType: 'searchResults', query: 'foo' },
+        { headers },
+      );
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        '/search',
+        { depth: 'fast', outputType: 'searchResults', q: 'foo' },
+        { headers },
+      );
+
+      mockAxiosInstance.post.mockResolvedValueOnce({
+        data: { favicon: '', markdown: '' },
+      } as AxiosResponse);
+      await underTest.fetch({ url: 'https://example.com' }, { headers });
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        '/fetch',
+        { url: 'https://example.com' },
+        { headers },
+      );
+
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: taskResponse } as AxiosResponse);
+      await underTest.research({ outputType: 'sourcedAnswer', query: 'foo' }, { headers });
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        '/research',
+        { outputType: 'sourcedAnswer', q: 'foo' },
+        { headers },
+      );
+
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: [taskResponse] } as AxiosResponse);
+      await underTest.createTasks(
+        [{ input: { outputType: 'sourcedAnswer', query: 'foo' }, type: 'research' }],
+        { headers },
+      );
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        '/tasks',
+        [{ input: { outputType: 'sourcedAnswer', q: 'foo' }, type: 'research' }],
+        { headers },
+      );
+    });
+
+    it('should forward per-request headers on GET methods', async () => {
+      const headers = { 'X-Client-Request-Id': 'req-123' };
+      const taskResponse = {
+        createdAt: '2026-01-01T00:00:00.000Z',
+        error: null,
+        id: 'task-1',
+        input: { outputType: 'sourcedAnswer', q: 'foo' },
+        output: null,
+        status: 'pending',
+        type: 'research',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: taskResponse } as AxiosResponse);
+      await underTest.getResearch('task-1', { headers });
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith('/research/task-1', { headers });
+
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { data: [], metadata: { page: 1, pageSize: 10, total: 0, totalPages: 0 } },
+      } as AxiosResponse);
+      await underTest.listResearch({ page: 1 }, { headers });
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith(
+        '/research',
+        expect.objectContaining({ headers, params: { page: 1 } }),
+      );
+
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: taskResponse } as AxiosResponse);
+      await underTest.getTask('task-1', { headers });
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith('/tasks/task-1', { headers });
+
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          data: [],
+          metadata: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+          quota: { inFlight: 0, limit: 10 },
+        },
+      } as AxiosResponse);
+      await underTest.listTasks({ page: 1 }, { headers });
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith(
+        '/tasks',
+        expect.objectContaining({ headers, params: { page: 1 } }),
+      );
+    });
+  });
 });

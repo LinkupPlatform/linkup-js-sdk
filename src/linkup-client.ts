@@ -12,6 +12,7 @@ import {
   ListTasksParams,
   PaginatedResearchTasks,
   PaginatedTasks,
+  RequestOptions,
   ResearchParams,
   ResearchTask,
   SearchParams,
@@ -27,16 +28,44 @@ type SanitizedParams = Record<string, string | boolean | string[] | number>;
 type QueryParamValue = string | number | boolean;
 type QueryParams = Record<string, QueryParamValue | QueryParamValue[] | undefined>;
 
+function mergeHeaders(
+  base: Record<string, string>,
+  override?: Record<string, string>,
+): Record<string, string> {
+  if (!override) {
+    return base;
+  }
+
+  const result: Record<string, string> = { ...base };
+  const lowerToKey = new Map<string, string>(
+    Object.keys(result).map(key => [key.toLowerCase(), key]),
+  );
+
+  for (const [key, value] of Object.entries(override)) {
+    const existingKey = lowerToKey.get(key.toLowerCase());
+    if (existingKey && existingKey !== key) {
+      delete result[existingKey];
+    }
+    result[key] = value;
+    lowerToKey.set(key.toLowerCase(), key);
+  }
+
+  return result;
+}
+
 export class LinkupClient {
   private readonly USER_AGENT = `Linkup-JS-SDK/${version}`;
   private readonly client: AxiosInstance;
 
   constructor(config: ApiConfig) {
     const baseURL = config.baseUrl || 'https://api.linkup.so/v1';
-    const headers = {
-      'User-Agent': this.USER_AGENT,
-      ...('apiKey' in config ? { Authorization: `Bearer ${config.apiKey}` } : {}),
-    };
+    const headers = mergeHeaders(
+      {
+        'User-Agent': this.USER_AGENT,
+        ...('apiKey' in config ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+      },
+      config.headers,
+    );
 
     this.client = axios.create({ baseURL, headers });
 
@@ -55,55 +84,65 @@ export class LinkupClient {
     );
   }
 
-  async search<T extends SearchParams>(params: T): Promise<LinkupSearchResponse<T>> {
+  async search<T extends SearchParams>(
+    params: T,
+    options?: RequestOptions,
+  ): Promise<LinkupSearchResponse<T>> {
+    return this.post('/search', this.sanitizeSearchParams(params), options).then(
+      response => response.data,
+    );
+  }
+
+  async fetch<T extends FetchParams>(
+    params: T,
+    options?: RequestOptions,
+  ): Promise<LinkupFetchResponse<T>> {
+    return this.post('/fetch', this.sanitizeFetchParams(params), options).then(
+      response => response.data,
+    );
+  }
+
+  async research(params: ResearchParams, options?: RequestOptions): Promise<ResearchTask> {
+    return this.post('/research', this.sanitizeResearchParams(params), options).then(response =>
+      this.normalizeResearchTask(response.data),
+    );
+  }
+
+  async listResearch(
+    params: ListResearchParams = {},
+    options?: RequestOptions,
+  ): Promise<PaginatedResearchTasks> {
     return this.client
-      .post('/search', this.sanitizeSearchParams(params))
-      .then(response => response.data);
+      .get('/research', this.buildRequestConfig(params, options))
+      .then(response => ({
+        ...response.data,
+        data: response.data.data.map((task: unknown) => this.normalizeResearchTask(task)),
+      }));
   }
 
-  async fetch<T extends FetchParams>(params: T): Promise<LinkupFetchResponse<T>> {
-    return this.client
-      .post('/fetch', this.sanitizeFetchParams(params))
-      .then(response => response.data);
+  async getResearch(id: string, options?: RequestOptions): Promise<ResearchTask> {
+    return this.get(`/research/${id}`, options).then(response =>
+      this.normalizeResearchTask(response.data),
+    );
   }
 
-  async research(params: ResearchParams): Promise<ResearchTask> {
-    return this.client
-      .post('/research', this.sanitizeResearchParams(params))
-      .then(response => this.normalizeResearchTask(response.data));
+  async createTasks(tasks: TaskRequest[], options?: RequestOptions): Promise<Task[]> {
+    return this.post(
+      '/tasks',
+      tasks.map(task => this.sanitizeTaskRequest(task)),
+      options,
+    ).then(response => response.data.map((task: unknown) => this.normalizeTask(task)));
   }
 
-  async listResearch(params: ListResearchParams = {}): Promise<PaginatedResearchTasks> {
-    return this.client.get('/research', this.buildRequestConfig(params)).then(response => ({
-      ...response.data,
-      data: response.data.data.map((task: unknown) => this.normalizeResearchTask(task)),
-    }));
-  }
-
-  async getResearch(id: string): Promise<ResearchTask> {
-    return this.client
-      .get(`/research/${id}`)
-      .then(response => this.normalizeResearchTask(response.data));
-  }
-
-  async createTasks(tasks: TaskRequest[]): Promise<Task[]> {
-    return this.client
-      .post(
-        '/tasks',
-        tasks.map(task => this.sanitizeTaskRequest(task)),
-      )
-      .then(response => response.data.map((task: unknown) => this.normalizeTask(task)));
-  }
-
-  async listTasks(params: ListTasksParams = {}): Promise<PaginatedTasks> {
-    return this.client.get('/tasks', this.buildRequestConfig(params)).then(response => ({
+  async listTasks(params: ListTasksParams = {}, options?: RequestOptions): Promise<PaginatedTasks> {
+    return this.client.get('/tasks', this.buildRequestConfig(params, options)).then(response => ({
       ...response.data,
       data: response.data.data.map((task: unknown) => this.normalizeTask(task)),
     }));
   }
 
-  async getTask(id: string): Promise<Task> {
-    return this.client.get(`/tasks/${id}`).then(response => this.normalizeTask(response.data));
+  async getTask(id: string, options?: RequestOptions): Promise<Task> {
+    return this.get(`/tasks/${id}`, options).then(response => this.normalizeTask(response.data));
   }
 
   private setupX402Interceptor(signer: X402Signer): void {
@@ -284,8 +323,21 @@ export class LinkupClient {
     }
   }
 
-  private buildRequestConfig(params: QueryParams) {
+  private post(url: string, data: unknown, options?: RequestOptions) {
+    return options?.headers
+      ? this.client.post(url, data, { headers: options.headers })
+      : this.client.post(url, data);
+  }
+
+  private get(url: string, options?: RequestOptions) {
+    return options?.headers
+      ? this.client.get(url, { headers: options.headers })
+      : this.client.get(url);
+  }
+
+  private buildRequestConfig(params: QueryParams, options?: RequestOptions) {
     return {
+      ...(options?.headers && { headers: options.headers }),
       params,
       paramsSerializer: (rawParams: QueryParams) => this.serializeQueryParams(rawParams),
     };
