@@ -67,6 +67,7 @@ You can also refine search requests with:
 - `includeSources` for `structured` output responses
 
 Structured output schemas must use an object at their root (`type: 'object'`).
+They can be a JSON schema or a Zod object, from Zod 3 or Zod 4.
 
 #### 📝 Example standard search query
 
