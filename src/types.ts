@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: needed for conditional props */
-import { ZodObject, ZodRawShape } from 'zod';
+import type { ZodObjectSchema } from './utils/schema.utils';
 import type { X402Signer } from './x402/types';
 
 export type SearchDepth = 'flash' | 'fast' | 'standard' | 'deep';
@@ -31,10 +31,7 @@ export type ApiConfig = ApiKeyConfig | X402Config;
 
 export type Structured = Record<string, unknown>;
 
-export type StructuredInputSchema =
-  | (Structured & { type: 'object' })
-  | string
-  | ZodObject<ZodRawShape>;
+export type StructuredInputSchema = (Structured & { type: 'object' }) | string | ZodObjectSchema;
 
 export type FetchImage = {
   alt: string;
