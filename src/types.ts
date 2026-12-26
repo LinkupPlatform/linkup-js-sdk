@@ -19,12 +19,22 @@ export type ApiKeyConfig = {
   apiKey: string;
   baseUrl?: string;
   headers?: Record<string, string>;
+  /**
+   * Maximum time in milliseconds for each request, response body included.
+   * Unset by default (no limit).
+   */
+  timeout?: number;
 };
 
 export type X402Config = {
   signer: X402Signer;
   baseUrl?: string;
   headers?: Record<string, string>;
+  /**
+   * Maximum time in milliseconds for each request, response body included.
+   * Unset by default (no limit).
+   */
+  timeout?: number;
 };
 
 export type ApiConfig = ApiKeyConfig | X402Config;

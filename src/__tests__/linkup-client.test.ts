@@ -1536,4 +1536,57 @@ describe('LinkupClient', () => {
       );
     });
   });
+
+  describe('request timeout', () => {
+    beforeEach(() => {
+      maxios.create = jest.fn(() => mockAxiosInstance);
+    });
+
+    it('should send requests without a signal when no timeout is set', async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { results: [] } });
+      await underTest.search({ depth: 'standard', outputType: 'searchResults', query: 'foo' });
+
+      expect(mockAxiosInstance.post.mock.calls[0]).toHaveLength(2);
+    });
+
+    it('should attach an abort signal to each request when a timeout is set', async () => {
+      const client = new LinkupClient({ apiKey: '1234', timeout: 30_000 });
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { results: [] } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: 'task-1' } });
+
+      await client.search({ depth: 'standard', outputType: 'searchResults', query: 'foo' });
+      await client.getResearch('task-1').catch(() => undefined);
+
+      const postConfig = mockAxiosInstance.post.mock.calls[0][2];
+      const getConfig = mockAxiosInstance.get.mock.calls[0][1];
+      expect(postConfig.signal).toBeInstanceOf(AbortSignal);
+      expect(getConfig.signal).toBeInstanceOf(AbortSignal);
+      expect(postConfig.signal).not.toBe(getConfig.signal);
+    });
+
+    it('should keep per-request headers alongside the signal', async () => {
+      const client = new LinkupClient({ apiKey: '1234', timeout: 30_000 });
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { results: [] } });
+
+      await client.search(
+        { depth: 'standard', outputType: 'searchResults', query: 'foo' },
+        { headers: { 'X-Request-Id': 'req-123' } },
+      );
+
+      expect(mockAxiosInstance.post.mock.calls[0][2]).toEqual({
+        headers: { 'X-Request-Id': 'req-123' },
+        signal: expect.any(AbortSignal),
+      });
+    });
+
+    it('should report an aborted request as a timeout', () => {
+      new LinkupClient({ apiKey: '1234', timeout: 30_000 });
+      const calls = mockAxiosInstance.interceptors.response.use.mock.calls;
+      const onError = calls[calls.length - 1][1];
+      const canceled = new Error('canceled');
+      maxios.isCancel = jest.fn(() => true) as unknown as typeof maxios.isCancel;
+
+      expect(() => onError(canceled)).toThrow('Linkup API request timed out after 30000ms');
+    });
+  });
 });
