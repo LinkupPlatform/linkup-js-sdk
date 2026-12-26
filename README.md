@@ -274,3 +274,16 @@ const response = await client.search(
   { headers: { 'X-Request-Id': 'req-123' } },
 );
 ```
+
+### ⏱️ Request Timeout
+
+By default requests have no time limit. Set `timeout` (in milliseconds) to cap each request, response body included; a request that runs past it rejects with a timeout error:
+
+```typescript
+import { LinkupClient } from 'linkup-sdk';
+
+const client = new LinkupClient({
+  apiKey: '<YOUR API KEY>',
+  timeout: 60_000,
+});
+```

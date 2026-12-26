@@ -56,6 +56,7 @@ function mergeHeaders(
 export class LinkupClient {
   private readonly USER_AGENT = `Linkup-JS-SDK/${version}`;
   private readonly client: AxiosInstance;
+  private readonly timeout?: number;
 
   constructor(config: ApiConfig) {
     const baseURL = config.baseUrl || 'https://api.linkup.so/v1';
@@ -68,6 +69,7 @@ export class LinkupClient {
     );
 
     this.client = axios.create({ baseURL, headers });
+    this.timeout = config.timeout;
 
     if ('signer' in config) {
       this.setupX402Interceptor(config.signer);
@@ -76,6 +78,9 @@ export class LinkupClient {
     this.client.interceptors.response.use(
       response => response,
       error => {
+        if (this.timeout !== undefined && axios.isCancel(error)) {
+          throw new Error(`Linkup API request timed out after ${this.timeout}ms`);
+        }
         if (!error.response || !error.response.data) {
           throw error;
         }
@@ -324,20 +329,33 @@ export class LinkupClient {
   }
 
   private post(url: string, data: unknown, options?: RequestOptions) {
-    return options?.headers
-      ? this.client.post(url, data, { headers: options.headers })
-      : this.client.post(url, data);
+    const config = this.requestConfig(options);
+    return config ? this.client.post(url, data, config) : this.client.post(url, data);
   }
 
   private get(url: string, options?: RequestOptions) {
-    return options?.headers
-      ? this.client.get(url, { headers: options.headers })
-      : this.client.get(url);
+    const config = this.requestConfig(options);
+    return config ? this.client.get(url, config) : this.client.get(url);
+  }
+
+  /**
+   * Per-request axios config: custom headers, and an abort signal when a
+   * timeout is configured. axios' own `timeout` only limits socket idle time
+   * in Node, so a response that keeps trickling in would never be cut.
+   */
+  private requestConfig(options?: RequestOptions) {
+    if (!options?.headers && this.timeout === undefined) {
+      return undefined;
+    }
+    return {
+      ...(options?.headers && { headers: options.headers }),
+      ...(this.timeout !== undefined && { signal: AbortSignal.timeout(this.timeout) }),
+    };
   }
 
   private buildRequestConfig(params: QueryParams, options?: RequestOptions) {
     return {
-      ...(options?.headers && { headers: options.headers }),
+      ...this.requestConfig(options),
       params,
       paramsSerializer: (rawParams: QueryParams) => this.serializeQueryParams(rawParams),
     };
