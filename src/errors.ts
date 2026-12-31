@@ -5,6 +5,7 @@ export type LinkupErrorDetail = {
 
 export abstract class LinkupError extends Error {
   headers?: Record<string, string>;
+  status?: number;
 }
 
 // Invalid request error, raised when the Linkup API returns a 400 status code.

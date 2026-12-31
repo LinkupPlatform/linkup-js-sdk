@@ -14,6 +14,7 @@ export type TaskSortBy = 'createdAt' | 'updatedAt';
 export type RequestOptions = {
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Request timeout in milliseconds. */
   timeout?: number;
 };
 

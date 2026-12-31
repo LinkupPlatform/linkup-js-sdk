@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   LinkupAuthenticationError,
   LinkupBudgetLimitExceededError,
+  LinkupError,
   LinkupFetchError,
   LinkupFetchResponseTooLargeError,
   LinkupFetchTargetNotFoundError,
@@ -1572,19 +1573,21 @@ describe('LinkupClient', () => {
     });
   });
 
-  describe('withRawResponse and error headers', () => {
-    it('should return response headers and status via withRawResponse', async () => {
+  describe('withResponse and error metadata', () => {
+    it('should return response headers and status via withResponse on POST methods', async () => {
       mockAxiosInstance.post.mockResolvedValueOnce({
         data: { results: [] },
         headers: { 'content-type': 'application/json', 'X-Request-Id': 'req-abc-123' },
         status: 200,
       } as unknown as AxiosResponse);
 
-      const raw = await underTest.withRawResponse.search({
-        depth: 'flash',
-        outputType: 'searchResults',
-        query: 'foo',
-      });
+      const raw = await underTest
+        .search({
+          depth: 'flash',
+          outputType: 'searchResults',
+          query: 'foo',
+        })
+        .withResponse();
 
       expect(raw).toEqual({
         data: { results: [] },
@@ -1593,7 +1596,73 @@ describe('LinkupClient', () => {
       });
     });
 
-    it('should attach response headers onto refined LinkupError instances', () => {
+    it('should normalize response data and return headers and status via withResponse on GET methods', async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          data: [
+            {
+              createdAt: '2026-01-01T00:00:00.000Z',
+              error: null,
+              id: 'task-1',
+              input: { outputType: 'sourcedAnswer', q: 'foo' },
+              output: null,
+              status: 'pending',
+              type: 'research',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          metadata: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        },
+        headers: { 'X-Request-Id': 'req-list-1' },
+        status: 200,
+      } as unknown as AxiosResponse);
+
+      const raw = await underTest.listResearch({ page: 1 }).withResponse();
+
+      expect(raw).toEqual({
+        data: {
+          data: [
+            {
+              createdAt: '2026-01-01T00:00:00.000Z',
+              error: null,
+              id: 'task-1',
+              input: { outputType: 'sourcedAnswer', query: 'foo' },
+              output: null,
+              status: 'pending',
+              type: 'research',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          metadata: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        },
+        headers: { 'x-request-id': 'req-list-1' },
+        status: 200,
+      });
+    });
+
+    it('should reject cleanly via withResponse without triggering an unhandled rejection', async () => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+
+      try {
+        const failure = new LinkupFetchError('Blocked');
+        mockAxiosInstance.post.mockRejectedValueOnce(failure);
+
+        await expect(underTest.fetch({ url: 'https://example.com' }).withResponse()).rejects.toBe(
+          failure,
+        );
+
+        await new Promise(resolve => setImmediate(resolve));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
+
+    it('should attach response headers and status onto refined LinkupError instances', () => {
       mockAxiosInstance.interceptors.response.use.mockClear();
       new LinkupClient({ apiKey: '1234' });
       const errorHandler = mockAxiosInstance.interceptors.response.use.mock.calls[0][1];
@@ -1602,21 +1671,24 @@ describe('LinkupClient', () => {
         errorHandler({
           response: {
             data: {
-              error: { code: 'FETCH_ERROR', message: 'Blocked' },
-              statusCode: 400,
+              error: { code: 'UNAUTHORIZED', message: 'Invalid API key' },
+              statusCode: 401,
             },
-            headers: { 'X-Request-Id': 'req-err-999' },
+            headers: { 'X-Request-Id': 'req-auth-401' },
+            status: 401,
           },
         });
         fail('Expected errorHandler to throw');
       } catch (err) {
-        expect(err).toBeInstanceOf(LinkupFetchError);
-        const linkupErr = err as LinkupFetchError;
-        expect(linkupErr.headers).toEqual({ 'x-request-id': 'req-err-999' });
+        expect(err).toBeInstanceOf(LinkupError);
+        expect(err).toBeInstanceOf(LinkupAuthenticationError);
+        const linkupErr = err as LinkupAuthenticationError;
+        expect(linkupErr.headers).toEqual({ 'x-request-id': 'req-auth-401' });
+        expect(linkupErr.status).toBe(401);
       }
     });
 
-    it('should attach response headers onto LinkupPaymentRequiredError on x402 failures', async () => {
+    it('should attach response headers and status onto LinkupPaymentRequiredError on x402 failures', async () => {
       mockAxiosInstance.interceptors.response.use.mockClear();
       const signer: X402Signer = {
         createPaymentPayload: jest.fn().mockRejectedValueOnce(new Error('wallet locked')),
@@ -1635,6 +1707,7 @@ describe('LinkupClient', () => {
       ).rejects.toMatchObject({
         headers: { 'payment-required': 'encoded', 'x-request-id': 'req-402-1' },
         name: LinkupPaymentRequiredError.name,
+        status: 402,
       });
     });
   });
