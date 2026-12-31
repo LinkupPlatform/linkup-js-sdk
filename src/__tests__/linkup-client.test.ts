@@ -1535,5 +1535,107 @@ describe('LinkupClient', () => {
         expect.objectContaining({ headers, params: { page: 1 } }),
       );
     });
+
+    it('should forward timeout and signal in RequestOptions', async () => {
+      const controller = new AbortController();
+      const options = {
+        headers: { 'x-client-request-id': 'client-123' },
+        signal: controller.signal,
+        timeout: 5000,
+      };
+
+      mockAxiosInstance.post.mockResolvedValueOnce({
+        data: { results: [] },
+        headers: {},
+        status: 200,
+      } as AxiosResponse);
+      await underTest.search(
+        { depth: 'flash', outputType: 'searchResults', query: 'foo' },
+        options,
+      );
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        '/search',
+        { depth: 'flash', outputType: 'searchResults', q: 'foo' },
+        options,
+      );
+
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { data: [], metadata: { page: 1, pageSize: 10, total: 0, totalPages: 0 } },
+        headers: {},
+        status: 200,
+      } as AxiosResponse);
+      await underTest.listResearch({ page: 1 }, options);
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith(
+        '/research',
+        expect.objectContaining({ ...options, params: { page: 1 } }),
+      );
+    });
+  });
+
+  describe('withRawResponse and error headers', () => {
+    it('should return response headers and status via withRawResponse', async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({
+        data: { results: [] },
+        headers: { 'content-type': 'application/json', 'X-Request-Id': 'req-abc-123' },
+        status: 200,
+      } as unknown as AxiosResponse);
+
+      const raw = await underTest.withRawResponse.search({
+        depth: 'flash',
+        outputType: 'searchResults',
+        query: 'foo',
+      });
+
+      expect(raw).toEqual({
+        data: { results: [] },
+        headers: { 'content-type': 'application/json', 'x-request-id': 'req-abc-123' },
+        status: 200,
+      });
+    });
+
+    it('should attach response headers onto refined LinkupError instances', () => {
+      mockAxiosInstance.interceptors.response.use.mockClear();
+      new LinkupClient({ apiKey: '1234' });
+      const errorHandler = mockAxiosInstance.interceptors.response.use.mock.calls[0][1];
+
+      try {
+        errorHandler({
+          response: {
+            data: {
+              error: { code: 'FETCH_ERROR', message: 'Blocked' },
+              statusCode: 400,
+            },
+            headers: { 'X-Request-Id': 'req-err-999' },
+          },
+        });
+        fail('Expected errorHandler to throw');
+      } catch (err) {
+        expect(err).toBeInstanceOf(LinkupFetchError);
+        const linkupErr = err as LinkupFetchError;
+        expect(linkupErr.headers).toEqual({ 'x-request-id': 'req-err-999' });
+      }
+    });
+
+    it('should attach response headers onto LinkupPaymentRequiredError on x402 failures', async () => {
+      mockAxiosInstance.interceptors.response.use.mockClear();
+      const signer: X402Signer = {
+        createPaymentPayload: jest.fn().mockRejectedValueOnce(new Error('wallet locked')),
+      };
+      new LinkupClient({ signer });
+      const x402ErrorHandler = mockAxiosInstance.interceptors.response.use.mock.calls[0][1];
+
+      await expect(
+        x402ErrorHandler({
+          config: { headers: {} },
+          response: {
+            headers: { 'payment-required': 'encoded', 'X-Request-Id': 'req-402-1' },
+            status: 402,
+          },
+        }),
+      ).rejects.toMatchObject({
+        headers: { 'payment-required': 'encoded', 'x-request-id': 'req-402-1' },
+        name: LinkupPaymentRequiredError.name,
+      });
+    });
   });
 });

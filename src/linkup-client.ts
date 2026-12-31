@@ -1,4 +1,4 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { ZodObject, ZodRawShape } from 'zod';
 import zodToJsonSchema from 'zod-to-json-schema';
 import { version } from '../package.json';
@@ -7,6 +7,7 @@ import {
   ApiConfig,
   FetchParams,
   LinkupFetchResponse,
+  LinkupRawResponse,
   LinkupSearchResponse,
   ListResearchParams,
   ListTasksParams,
@@ -27,6 +28,23 @@ import type { X402Signer } from './x402/types';
 type SanitizedParams = Record<string, string | boolean | string[] | number>;
 type QueryParamValue = string | number | boolean;
 type QueryParams = Record<string, QueryParamValue | QueryParamValue[] | undefined>;
+
+const ON_RESPONSE = Symbol('onResponse');
+type InternalRequestOptions = RequestOptions & { [ON_RESPONSE]?: (res: AxiosResponse) => void };
+
+function normalizeHeaders(rawHeaders: unknown): Record<string, string> {
+  if (!rawHeaders || typeof rawHeaders !== 'object') {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(rawHeaders as Record<string, unknown>)
+      .filter(([, value]) => value !== undefined && value !== null && value !== false)
+      .map(([key, value]) => [
+        key.toLowerCase(),
+        Array.isArray(value) ? value.map(String).join(', ') : String(value),
+      ]),
+  );
+}
 
 function mergeHeaders(
   base: Record<string, string>,
@@ -79,10 +97,31 @@ export class LinkupClient {
         if (!error.response || !error.response.data) {
           throw error;
         }
-        throw refineError(error.response.data);
+        const refined = refineError(error.response.data);
+        refined.headers = normalizeHeaders(error.response.headers);
+        throw refined;
       },
     );
   }
+
+  readonly withRawResponse = {
+    createTasks: (tasks: TaskRequest[], options?: RequestOptions) =>
+      this.raw(opts => this.createTasks(tasks, opts), options),
+    fetch: <T extends FetchParams>(params: T, options?: RequestOptions) =>
+      this.raw(opts => this.fetch(params, opts), options),
+    getResearch: (id: string, options?: RequestOptions) =>
+      this.raw(opts => this.getResearch(id, opts), options),
+    getTask: (id: string, options?: RequestOptions) =>
+      this.raw(opts => this.getTask(id, opts), options),
+    listResearch: (params: ListResearchParams = {}, options?: RequestOptions) =>
+      this.raw(opts => this.listResearch(params, opts), options),
+    listTasks: (params: ListTasksParams = {}, options?: RequestOptions) =>
+      this.raw(opts => this.listTasks(params, opts), options),
+    research: (params: ResearchParams, options?: RequestOptions) =>
+      this.raw(opts => this.research(params, opts), options),
+    search: <T extends SearchParams>(params: T, options?: RequestOptions) =>
+      this.raw(opts => this.search(params, opts), options),
+  };
 
   async search<T extends SearchParams>(
     params: T,
@@ -112,12 +151,13 @@ export class LinkupClient {
     params: ListResearchParams = {},
     options?: RequestOptions,
   ): Promise<PaginatedResearchTasks> {
-    return this.client
-      .get('/research', this.buildRequestConfig(params, options))
-      .then(response => ({
-        ...response.data,
-        data: response.data.data.map((task: unknown) => this.normalizeResearchTask(task)),
-      }));
+    return this.capture(
+      this.client.get('/research', this.buildRequestConfig(params, options)),
+      options,
+    ).then(response => ({
+      ...response.data,
+      data: response.data.data.map((task: unknown) => this.normalizeResearchTask(task)),
+    }));
   }
 
   async getResearch(id: string, options?: RequestOptions): Promise<ResearchTask> {
@@ -135,7 +175,10 @@ export class LinkupClient {
   }
 
   async listTasks(params: ListTasksParams = {}, options?: RequestOptions): Promise<PaginatedTasks> {
-    return this.client.get('/tasks', this.buildRequestConfig(params, options)).then(response => ({
+    return this.capture(
+      this.client.get('/tasks', this.buildRequestConfig(params, options)),
+      options,
+    ).then(response => ({
       ...response.data,
       data: response.data.data.map((task: unknown) => this.normalizeTask(task)),
     }));
@@ -156,9 +199,11 @@ export class LinkupClient {
         const paymentRequiredHeader = error.response.headers['payment-required'];
 
         if (!paymentRequiredHeader) {
-          return Promise.reject(
-            new LinkupPaymentRequiredError('Received 402 but no payment-required header'),
+          const paymentError = new LinkupPaymentRequiredError(
+            'Received 402 but no payment-required header',
           );
+          paymentError.headers = normalizeHeaders(error.response.headers);
+          return Promise.reject(paymentError);
         }
 
         try {
@@ -175,12 +220,12 @@ export class LinkupClient {
           originalRequest._x402Retried = true;
 
           return this.client.request(originalRequest);
-        } catch (error) {
-          return Promise.reject(
-            new LinkupPaymentRequiredError(
-              `X402 payment failed: ${error instanceof Error ? error.message : error}`,
-            ),
+        } catch (signingError) {
+          const paymentError = new LinkupPaymentRequiredError(
+            `X402 payment failed: ${signingError instanceof Error ? signingError.message : signingError}`,
           );
+          paymentError.headers = normalizeHeaders(error.response.headers);
+          return Promise.reject(paymentError);
         }
       },
     );
@@ -323,21 +368,63 @@ export class LinkupClient {
     }
   }
 
+  private async raw<T>(
+    invoke: (options: RequestOptions) => Promise<T>,
+    options?: RequestOptions,
+  ): Promise<LinkupRawResponse<T>> {
+    let response: AxiosResponse | undefined;
+    const internalOptions: InternalRequestOptions = {
+      ...options,
+      [ON_RESPONSE]: res => {
+        response = res;
+      },
+    };
+    const data = await invoke(internalOptions);
+    return {
+      data,
+      headers: normalizeHeaders(response?.headers),
+      status: response?.status ?? 200,
+    };
+  }
+
+  private async capture(
+    promise: Promise<AxiosResponse>,
+    options?: RequestOptions,
+  ): Promise<AxiosResponse> {
+    const response = await promise;
+    (options as InternalRequestOptions | undefined)?.[ON_RESPONSE]?.(response);
+    return response;
+  }
+
+  private toAxiosConfig(options?: RequestOptions): AxiosRequestConfig | undefined {
+    if (!options) {
+      return undefined;
+    }
+    const { headers, signal, timeout } = options;
+    const config: AxiosRequestConfig = {
+      ...(headers && { headers }),
+      ...(signal && { signal }),
+      ...(timeout !== undefined && { timeout }),
+    };
+    return Object.keys(config).length > 0 ? config : undefined;
+  }
+
   private post(url: string, data: unknown, options?: RequestOptions) {
-    return options?.headers
-      ? this.client.post(url, data, { headers: options.headers })
-      : this.client.post(url, data);
+    const config = this.toAxiosConfig(options);
+    return this.capture(
+      config ? this.client.post(url, data, config) : this.client.post(url, data),
+      options,
+    );
   }
 
   private get(url: string, options?: RequestOptions) {
-    return options?.headers
-      ? this.client.get(url, { headers: options.headers })
-      : this.client.get(url);
+    const config = this.toAxiosConfig(options);
+    return this.capture(config ? this.client.get(url, config) : this.client.get(url), options);
   }
 
   private buildRequestConfig(params: QueryParams, options?: RequestOptions) {
     return {
-      ...(options?.headers && { headers: options.headers }),
+      ...this.toAxiosConfig(options),
       params,
       paramsSerializer: (rawParams: QueryParams) => this.serializeQueryParams(rawParams),
     };
