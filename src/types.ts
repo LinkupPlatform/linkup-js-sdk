@@ -13,6 +13,15 @@ export type TaskSortBy = 'createdAt' | 'updatedAt';
 
 export type RequestOptions = {
   headers?: Record<string, string>;
+  signal?: AbortSignal;
+  /** Request timeout in milliseconds. */
+  timeout?: number;
+};
+
+export type LinkupRawResponse<T> = {
+  data: T;
+  headers: Record<string, string>;
+  status: number;
 };
 
 export type ApiKeyConfig = {

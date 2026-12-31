@@ -3,7 +3,10 @@ export type LinkupErrorDetail = {
   message: string;
 };
 
-export abstract class LinkupError extends Error {}
+export abstract class LinkupError extends Error {
+  headers?: Record<string, string>;
+  status?: number;
+}
 
 // Invalid request error, raised when the Linkup API returns a 400 status code.
 // It is returned by the Linkup API when the request is invalid, typically when a mandatory
@@ -35,7 +38,7 @@ export class LinkupNoResultError extends LinkupError {
 
 // Authentication error, raised when the Linkup API returns a 403 status code.
 // It is returned when there is an authentication issue, typically when the API key is not valid.
-export class LinkupAuthenticationError extends Error {
+export class LinkupAuthenticationError extends LinkupError {
   constructor(message?: string) {
     super(message);
     this.name = LinkupAuthenticationError.name;
