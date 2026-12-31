@@ -1,5 +1,6 @@
 import axios, { type AxiosResponse } from 'axios';
-import { z } from 'zod';
+import { z } from 'zod/v3';
+import { z as z4 } from 'zod/v4';
 import {
   LinkupAuthenticationError,
   LinkupBudgetLimitExceededError,
@@ -370,7 +371,10 @@ describe('LinkupClient', () => {
       });
     });
 
-    it('should handle structured output type using Zod schema', async () => {
+    it.each([
+      ['Zod 3', z.object({ foo: z.string() })],
+      ['Zod 4', z4.object({ foo: z4.string() })],
+    ])('should handle structured output type using a %s schema', async (_, structuredOutputSchema) => {
       mockAxiosInstance.post.mockResolvedValueOnce({
         data: 'foo',
       } as AxiosResponse);
@@ -379,7 +383,7 @@ describe('LinkupClient', () => {
         depth: 'standard',
         outputType: 'structured',
         query: 'foo',
-        structuredOutputSchema: z.object({ foo: z.string() }),
+        structuredOutputSchema,
       });
 
       expect(mockAxiosInstance.post).toHaveBeenCalledWith(

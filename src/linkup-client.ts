@@ -1,6 +1,4 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios';
-import { ZodObject, ZodRawShape } from 'zod';
-import zodToJsonSchema from 'zod-to-json-schema';
 import { version } from '../package.json';
 import { LinkupPaymentRequiredError, LinkupUnknownError } from './errors';
 import { LinkupPromise } from './linkup-promise';
@@ -23,7 +21,7 @@ import {
 } from './types';
 import { normalizeHeaders } from './utils/headers.utils';
 import { refineError } from './utils/refine-error.utils';
-import { isZodObject } from './utils/schema.utils';
+import { isZodObject, zodObjectToJsonSchema } from './utils/schema.utils';
 import type { X402Signer } from './x402/types';
 
 type SanitizedParams = Record<string, string | boolean | string[] | number>;
@@ -315,9 +313,7 @@ export class LinkupClient {
       return schema;
     }
 
-    return JSON.stringify(
-      isZodObject(schema) ? zodToJsonSchema(schema as ZodObject<ZodRawShape>) : schema,
-    );
+    return JSON.stringify(isZodObject(schema) ? zodObjectToJsonSchema(schema) : schema);
   }
 
   private serializeDate(value: Date | string): string {
